@@ -1,2 +1,5 @@
-# pptx-to-pdf
-PowerPoint to PDF conversion tool
+# pptx_to_pdf
+
+Исходники проекта pptx_to_pdf.
+
+Файлы запуска и зависимости сохранены из исходной папки. Порядок подготовки конфигурации см. в [IMPORT_NOTES.md](IMPORT_NOTES.md).
