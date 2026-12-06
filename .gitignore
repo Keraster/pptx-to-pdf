@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+build/
+dist/
+example/
+*.xlsx
+*.pptx
+*.pdf
+*.zip
+*.exe
