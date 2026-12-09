@@ -300,8 +300,15 @@ def export_pptx_to_pdf(pptx_path: str, pdf_path: str, app=None) -> None:
 def export_with_deckcraft(pptx_path: str, pdf_path: str) -> None:
     """Export PPTX to PDF using DeckCraft CLI."""
     executable = shutil.which("deckcraft-cli")
+    if not executable and os.name == "nt":
+        for root in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+            if root:
+                candidate = Path(root) / "ArtCraft" / "DeckCraft" / "deckcraft-cli.exe"
+                if candidate.is_file():
+                    executable = str(candidate)
+                    break
     if not executable:
-        raise RuntimeError("Не найден deckcraft-cli. Установите DeckCraft CLI и добавьте его в PATH.")
+        raise RuntimeError("Не найден deckcraft-cli. Установите DeckCraft CLI или добавьте его в PATH.")
     result = subprocess.run(
         [executable, "convert", str(Path(pptx_path).resolve()), str(Path(pdf_path).resolve())],
         capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,

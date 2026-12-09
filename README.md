@@ -4,7 +4,7 @@
 
 ## Установка
 
-Для экспорта нужен **Microsoft PowerPoint** или **DeckCraft CLI**. В программе выберите экспортёр «PowerPoint» либо «DeckCraft». Для второго варианта установите `deckcraft-cli` и добавьте его в `PATH`; PowerPoint тогда не требуется. Готовый `PPTX_to_PDF.exe` берите в [релизах](https://github.com/Keraster/pptx-to-pdf/releases); Python для запуска EXE не нужен.
+Для экспорта нужен **Microsoft PowerPoint** или **DeckCraft CLI**. В программе выберите экспортёр «PowerPoint» либо «DeckCraft». В Windows программа ищет `deckcraft-cli.exe` в стандартной папке установки `ArtCraft/DeckCraft` и в `PATH`; PowerPoint для этого варианта не требуется. Готовый `PPTX_to_PDF.exe` берите в [релизах](https://github.com/Keraster/pptx-to-pdf/releases); Python для запуска EXE не нужен.
 
 Для запуска из исходников на Windows: `python -m pip install -r requirements.txt`, затем `python pptx_to_pdf.py`. Нужен Python 3.11 или новее. Для сборки EXE установите PyInstaller и выполните `python -m PyInstaller --noconfirm PPTX_to_PDF.spec`.
 
