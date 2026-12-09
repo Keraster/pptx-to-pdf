@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import threading
 import traceback
@@ -296,6 +297,20 @@ def export_pptx_to_pdf(pptx_path: str, pdf_path: str, app=None) -> None:
             pythoncom.CoUninitialize()
 
 
+def export_with_deckcraft(pptx_path: str, pdf_path: str) -> None:
+    """Export PPTX to PDF using DeckCraft CLI."""
+    executable = shutil.which("deckcraft-cli")
+    if not executable:
+        raise RuntimeError("Не найден deckcraft-cli. Установите DeckCraft CLI и добавьте его в PATH.")
+    result = subprocess.run(
+        [executable, "convert", str(Path(pptx_path).resolve()), str(Path(pdf_path).resolve())],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+    )
+    if result.returncode != 0 or not Path(pdf_path).is_file():
+        details = (result.stderr or result.stdout).strip()
+        raise RuntimeError(f"DeckCraft не создал PDF: {details or 'неизвестная ошибка'}")
+
+
 # Разрешение растеризации PDF (текст становится картинкой — не выделяется)
 PDF_RASTER_DPI = 200
 
@@ -347,19 +362,21 @@ def generate_pdfs(
     filename_pattern: str,
     folder_pattern: str = "",
     progress: Callable[[str], None] | None = None,
+    exporter: str = "PowerPoint",
 ) -> list[str]:
     """Создаёт отдельный PDF для каждой строки Excel. Возвращает список путей."""
     def log(msg: str) -> None:
         if progress:
             progress(msg)
 
-    try:
-        import win32com.client  # type: ignore
-        import pythoncom  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "Не установлен pywin32. Выполните: pip install pywin32"
-        ) from exc
+    if exporter not in ("PowerPoint", "DeckCraft"):
+        raise ValueError(f"Неизвестный экспортёр: {exporter}")
+    if exporter == "PowerPoint":
+        try:
+            import win32com.client  # type: ignore
+            import pythoncom  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError("Не установлен pywin32. Выполните: pip install pywin32") from exc
 
     log("Чтение Excel…")
     _, rows = read_xlsx_rows(xlsx_path)
@@ -380,14 +397,16 @@ def generate_pdfs(
         name = sanitize_filename(name)
         planned.append(unique_pdf_path(target_dir, name, used_names))
 
-    pythoncom.CoInitialize()
+    if exporter == "PowerPoint":
+        pythoncom.CoInitialize()
     app = None
     try:
-        app = win32com.client.DispatchEx("PowerPoint.Application")
-        try:
-            app.Visible = 0
-        except Exception:
-            app.Visible = 1
+        if exporter == "PowerPoint":
+            app = win32com.client.DispatchEx("PowerPoint.Application")
+            try:
+                app.Visible = 0
+            except Exception:
+                app.Visible = 1
 
         total = len(rows)
         with tempfile.TemporaryDirectory(prefix="pptx_fill_") as tmp:
@@ -405,7 +424,10 @@ def generate_pdfs(
 
                 log(f"Пакет {batch_no}/{batches}: экспорт в PDF через PowerPoint…")
                 batch_pdf = tmp_path / f"batch_{batch_no}.pdf"
-                export_pptx_to_pdf(batch_pptx, str(batch_pdf), app=app)
+                if exporter == "PowerPoint":
+                    export_pptx_to_pdf(batch_pptx, str(batch_pdf), app=app)
+                else:
+                    export_with_deckcraft(batch_pptx, str(batch_pdf))
 
                 log(f"Пакет {batch_no}/{batches}: сохранение PDF (текст как изображение)…")
                 split_pdf_to_paths(batch_pdf, batch_paths)
@@ -416,7 +438,8 @@ def generate_pdfs(
                 app.Quit()
             except Exception:
                 pass
-        pythoncom.CoUninitialize()
+        if exporter == "PowerPoint":
+            pythoncom.CoUninitialize()
 
     log(f"Готово: {len(results)} файл(ов)")
     return results
@@ -438,6 +461,7 @@ class App(tk.Tk):
         self.outdir_var = tk.StringVar()
         self.name_var = tk.StringVar(value="Сертификат {{ФИО}}")
         self.folder_var = tk.StringVar(value="{{Специальность}}")
+        self.exporter_var = tk.StringVar(value="PowerPoint")
 
         self._build_ui()
         self._set_busy(False)
@@ -457,6 +481,12 @@ class App(tk.Tk):
         self._path_row(root, "Шаблон PPTX:", self.pptx_var, self._browse_pptx)
         self._path_row(root, "Таблица XLSX:", self.xlsx_var, self._browse_xlsx)
         self._path_row(root, "Папка сохранения:", self.outdir_var, self._browse_outdir)
+
+        exporter_row = ttk.Frame(root)
+        exporter_row.pack(fill=tk.X, **pad)
+        ttk.Label(exporter_row, text="Экспорт через:", width=18).pack(side=tk.LEFT)
+        ttk.Combobox(exporter_row, textvariable=self.exporter_var,
+                     values=("PowerPoint", "DeckCraft"), state="readonly", width=18).pack(side=tk.LEFT)
 
         name_frame = ttk.Frame(root)
         name_frame.pack(fill=tk.X, **pad)
@@ -639,6 +669,7 @@ class App(tk.Tk):
                     outdir,
                     pattern,
                     folder_pattern=folder_pattern,
+                    exporter=self.exporter_var.get(),
                     progress=lambda msg: self.after(0, lambda m=msg: self.status_var.set(m)),
                 )
             except Exception as exc:
